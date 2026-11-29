@@ -7,7 +7,7 @@ import { kvGet, kvSet } from "./db.ts";
 import { espnDate, fetchTeamPlayers, fetchUpcomingGames, type EspnGame } from "./espn.ts";
 import { propContexts } from "./gameContext.ts";
 import { normName } from "./names.ts";
-import { FREE_MARKETS, fetchGameLines, oddsEnabled, oddsPlan, type GameLines } from "./odds.ts";
+import { FREE_MARKETS, fetchGameLines, hasSpare, oddsEnabled, oddsPlan, type GameLines } from "./odds.ts";
 import { getProvider, propId } from "./providers.ts";
 import { toAmerican, type PropBook } from "./books.ts";
 import { sampleProps } from "./sampleData.ts";
@@ -43,6 +43,8 @@ export interface ScanReport {
   /** Why the scan stopped early, when it did. */
   stopped?: string;
   error?: string;
+  /** The day's games that haven't started, so a day with no lines yet can still show what's coming. */
+  schedule?: { away: string; home: string; time: string }[];
 }
 
 export const SPORTS: Sport[] = ["NBA", "NFL", "NHL", "MLB", "CBB", "CFB"];
@@ -52,7 +54,13 @@ const MAX_PROPS = 80;
 /** Lines move slowly; rescoring this often is plenty. */
 const FRESH_S = 30 * 60;
 
-/** Today's games that haven't started, earliest first. */
+/** The ESPN (US Eastern) date after `date`, YYYYMMDD. */
+export function nextDate(date: string): string {
+  const d = new Date(Date.UTC(+date.slice(0, 4), +date.slice(4, 6) - 1, +date.slice(6, 8) + 1, 12));
+  return d.toISOString().slice(0, 10).replace(/-/g, "");
+}
+
+/** One day's games that haven't started, earliest first. */
 async function todaysGames(date: string, now: number, sports = SPORTS, max = MAX_GAMES) {
   const lists = await Promise.all(sports.map((s) => fetchUpcomingGames(s).then((gs) => gs.map((g) => ({ sport: s, g })), () => [])));
   return lists
@@ -121,8 +129,8 @@ const ALL: ScanOpts = { sports: SPORTS, maxGames: MAX_GAMES, maxProps: MAX_PROPS
 async function score(date: string, now: number, opts: ScanOpts = ALL, report?: ScanReport): Promise<SlateRow[]> {
   const provider = getProvider();
   if (provider.name === "sample") {
-    // The demo slate's dates are fixed; treat it as tonight's.
-    const tonight = new Date(now + 6 * 3600_000).toISOString();
+    // The demo slate's dates are fixed; treat it as tonight's (or tomorrow night's, for the preview).
+    const tonight = new Date(now + (date === espnDate(new Date(now)) ? 6 : 24) * 3600_000).toISOString();
     const rows = await buildBoard(sampleProps().filter((p) => opts.sports.includes(p.sport)).map((p) => ({ ...p, gameTime: tonight })), provider);
     return rows.map((r) => ({ ...r, pick6: true, book: sampleBook(r) }));
   }
@@ -131,9 +139,12 @@ async function score(date: string, now: number, opts: ScanOpts = ALL, report?: S
     return [];
   }
   const games = await todaysGames(date, now, opts.sports, opts.maxGames);
-  if (report) report.games = games.length;
+  if (report) {
+    report.games = games.length;
+    report.schedule = games.map(({ g }) => ({ away: (g.teams.find((t) => !t.home) ?? g.teams[1])?.abbr ?? "", home: (g.teams.find((t) => t.home) ?? g.teams[0])?.abbr ?? "", time: g.date }));
+  }
   if (!games.length) {
-    if (report) report.stopped = "no games left today";
+    if (report) report.stopped = date === espnDate(new Date(now)) ? "no games left today" : "no games that day";
     return [];
   }
   const linesFor = (x: (typeof games)[number], spend: boolean) => {
@@ -237,6 +248,45 @@ export async function sportSlate(sport: Sport, now = Date.now()): Promise<Slate>
         report.error = String((e as Error)?.message ?? e).slice(0, 300);
         return [] as SlateRow[];
       });
+      const slate = { date, at: new Date(now).toISOString(), rows: rows.length || !saved ? rows : saved.rows, report };
+      if (getProvider().name !== "sample") await kvSet(key, slate, 2 * 86400).catch(() => {});
+      return slate;
+    };
+    sportInflight.set(id, run().finally(() => sportInflight.delete(id)));
+  }
+  return sportInflight.get(id)!;
+}
+
+const PREVIEW_FRESH_S = 60 * 60;
+const PREVIEW_EMPTY_S = 30 * 60;
+/** On the free plan, tomorrow's preview only spends while this many credits are left, so today's slips never go short. */
+const PREVIEW_KEEP = 150;
+
+/**
+ * Tomorrow's slate for one sport, for a look ahead: tomorrow's games, scored on whatever lines are up so far (Pick 6
+ * usually posts on game day; the sportsbooks often post the night before). Kept apart from today's slate and never
+ * graded or logged: tomorrow's real slip is built from scratch on game day. Lines it buys are cached per game, so
+ * tomorrow's scan reuses them.
+ */
+export async function tomorrowSlate(sport: Sport, now = Date.now()): Promise<Slate> {
+  const date = nextDate(espnDate(new Date(now)));
+  const key = `slate:${sport}:${date}:preview`;
+  const saved = await kvGet<Slate>(key).catch(() => null);
+  if (saved && now - Date.parse(saved.at) < (saved.rows.length ? PREVIEW_FRESH_S : PREVIEW_EMPTY_S) * 1000) return saved;
+  const id = `${sport}:${date}:preview`;
+  if (!sportInflight.has(id)) {
+    const run = async (): Promise<Slate> => {
+      // Free plan: one fetch per game a day at most (lines without Pick 6's are kept eight hours), and only with credits to spare.
+      const opts: ScanOpts =
+        oddsPlan() === "free"
+          ? { sports: [sport], maxGames: SPORT_GAMES, maxProps: SPORT_PROPS, spend: await hasSpare(PREVIEW_KEEP).catch(() => false), markets: FREE_MARKETS[sport], linesTtl: 20 * 3600, linesRetry: 8 * 3600 }
+          : { sports: [sport], maxGames: SPORT_GAMES, maxProps: SPORT_PROPS, spend: true, linesRetry: 3 * 3600 };
+      const report: ScanReport = { games: 0, inWindow: 0, gamesWithLines: 0, lines: 0, pick6Lines: 0, rows: 0 };
+      const rows = await score(date, now, opts, report).catch((e: unknown) => {
+        report.error = String((e as Error)?.message ?? e).slice(0, 300);
+        return [] as SlateRow[];
+      });
+      if (!opts.spend && !rows.length && report.games) report.stopped = "saving credits for today's slips";
       const slate = { date, at: new Date(now).toISOString(), rows: rows.length || !saved ? rows : saved.rows, report };
       if (getProvider().name !== "sample") await kvSet(key, slate, 2 * 86400).catch(() => {});
       return slate;

@@ -21,6 +21,8 @@ export interface AutoLeg {
   /** Plain-English reasons, for the card. */
   reasons: string[];
   marketProb?: number;
+  /** A sportsbook's line standing in because Pick 6 hasn't posted its own yet (tomorrow's preview only). */
+  bookLine?: boolean;
   result?: "hit" | "miss" | "push";
 }
 
@@ -59,14 +61,24 @@ const gameOf = (l: { team: string; opponent: string }) => [l.team, l.opponent].s
 const same = (l: AutoLeg, r: PropWithProjection) => l.player === r.player && l.stat === r.stat;
 const started = (l: AutoLeg, now: number) => Date.parse(l.gameTime) - now <= LEAD_MS;
 
+type Row = PropWithProjection & { pick6?: boolean };
+
+export interface PickOpts {
+  /**
+   * Let a sportsbook's line stand in where Pick 6 hasn't posted its own yet. Only for tomorrow's preview: Pick 6
+   * posts on game day, and the books' line is usually where it opens.
+   */
+  bookLines?: boolean;
+}
+
 /** Lines worth a spot: Pick 6's own, a real sample, healthy, not about to start, and the books not leaning the other way. */
-export function candidates(rows: (PropWithProjection & { pick6?: boolean })[], now = Date.now()): PropWithProjection[] {
+export function candidates(rows: Row[], now = Date.now(), opts: PickOpts = {}): Row[] {
   return rows
     .filter((r) => {
       const p = r.projection;
       // Pick 6 only takes More on most props, so the slip never leans on a Less it can't enter.
       if (p.pick !== "OVER") return false;
-      if (r.pick6 === false || p.status !== "ok" || p.injury || p.confidence === "low" || p.sampleSize < MIN_GAMES) return false;
+      if ((r.pick6 === false && !opts.bookLines) || p.status !== "ok" || p.injury || p.confidence === "low" || p.sampleSize < MIN_GAMES) return false;
       if (STATS[r.stat].sport === "UFC" || !r.gameTime || Date.parse(r.gameTime) - now <= LEAD_MS) return false;
       return p.pickProb > MIN_PROB && (p.marketProb === undefined || p.marketProb >= MIN_MARKET);
     })
@@ -86,7 +98,7 @@ const rawOf = (r: PropWithProjection) => {
   return raw !== undefined && other !== undefined && raw + other > 0 ? Math.round((raw / (raw + other)) * 1000) / 1000 : undefined;
 };
 
-export const toLeg = (r: PropWithProjection): AutoLeg => ({
+export const toLeg = (r: Row): AutoLeg => ({
   sport: r.sport,
   player: r.player,
   team: r.team,
@@ -99,13 +111,14 @@ export const toLeg = (r: PropWithProjection): AutoLeg => ({
   gameTime: r.gameTime!,
   reasons: r.projection.reasons.slice(0, 3),
   marketProb: r.projection.marketProb,
+  ...(r.pick6 === false ? { bookLine: true } : {}),
 });
 
 /**
  * Take the best lines in order, one per player and one per game (picks in the same game move together). On a
  * night with only one or two games, two picks may share a game.
  */
-function fill(pool: PropWithProjection[], n: number, taken: AutoLeg[], perGame = 1): AutoLeg[] {
+function fill(pool: Row[], n: number, taken: AutoLeg[], perGame = 1): AutoLeg[] {
   const players = new Set(taken.map((l) => l.player));
   const games = new Map<string, number>();
   for (const l of taken) games.set(gameOf(l), (games.get(gameOf(l)) ?? 0) + 1);
@@ -135,9 +148,9 @@ export function price(legs: AutoLeg[]): Pick<AutoSlip, "multiplier" | "chance" |
  * The slip: the best More pick from every game (by the model's chance, which weighs the matchup, nudged by the
  * books), up to Pick 6's 8. Two picks may share a game only on a night too short to fill a slip otherwise.
  */
-export function buildSlip(rows: PropWithProjection[], sport: Sport, date: string, now = Date.now()): AutoSlip | null {
+export function buildSlip(rows: Row[], sport: Sport, date: string, now = Date.now(), opts: PickOpts = {}): AutoSlip | null {
   const mine = rows.filter((r) => r.sport === sport);
-  const legs = fill(candidates(mine, now), MAX_LEGS, [], perGameFor(mine));
+  const legs = fill(candidates(mine, now, opts), MAX_LEGS, [], perGameFor(mine));
   if (legs.length < MIN_LEGS) return null;
   legs.sort((a, b) => a.gameTime.localeCompare(b.gameTime));
   const at = new Date(now).toISOString();
@@ -145,8 +158,8 @@ export function buildSlip(rows: PropWithProjection[], sport: Sport, date: string
 }
 
 /** The best More pick in every game that hasn't started, slip or not (a slip stops at 8), in start order. */
-export function bestPerGame(rows: PropWithProjection[], sport: Sport, now = Date.now()): AutoLeg[] {
-  return fill(candidates(rows.filter((r) => r.sport === sport), now), Infinity, [], 1).sort((a, b) => a.gameTime.localeCompare(b.gameTime));
+export function bestPerGame(rows: Row[], sport: Sport, now = Date.now(), opts: PickOpts = {}): AutoLeg[] {
+  return fill(candidates(rows.filter((r) => r.sport === sport), now, opts), Infinity, [], 1).sort((a, b) => a.gameTime.localeCompare(b.gameTime));
 }
 
 /** Why a pick on the slip should come off, or undefined while it still holds. */
@@ -250,3 +263,16 @@ export function autoRecord(history: AutoSlip[]): AutoRecord {
 /** The picks as text to paste or read off while entering them in Pick 6. */
 export const slipText = (s: AutoSlip) =>
   s.legs.map((l) => `${l.player}: ${l.side === "OVER" ? "More" : "Less"} than ${l.line} ${STATS[l.stat].label}`).join("\n");
+
+/**
+ * Where tomorrow's preview stands: no games, lines not posted yet (or held back to save credits), lines up but
+ * nothing the model likes enough yet, or a slip.
+ */
+export type PreviewStatus = "no-games" | "not-posted" | "saving" | "thin" | "ready";
+
+export function previewStatus(report: { games: number; stopped?: string } | undefined, rows: number, slip: AutoSlip | null): PreviewStatus {
+  if (slip) return "ready";
+  if (rows) return "thin";
+  if (!report || !report.games) return "no-games";
+  return report.stopped === "saving credits for today's slips" ? "saving" : "not-posted";
+}

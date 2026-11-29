@@ -1,14 +1,15 @@
 "use client";
 // The home page: today's Pick 6 slip for each sport, built and kept up to date by LayLock with no one picking, and
-// each sport's record.
+// each sport's record. The Tomorrow tab previews tomorrow's slip from whatever lines are posted so far.
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { AlertsToggle } from "@/components/Alerts";
-import { slipText, type AutoLeg, type AutoRecord, type AutoSlip } from "@/lib/autoSlip.ts";
+import { slipText, type AutoLeg, type AutoRecord, type AutoSlip, type PreviewStatus } from "@/lib/autoSlip.ts";
 import { pct } from "@/lib/format.ts";
 import { STATS, type Sport } from "@/lib/types.ts";
 
 const SPORTS: Sport[] = ["NBA", "NFL"];
+type Day = "today" | "tomorrow";
 
 interface Data {
   sport: Sport;
@@ -17,9 +18,18 @@ interface Data {
   perGame?: AutoLeg[];
   record: AutoRecord;
   recent: AutoSlip[];
+  /** Tomorrow's preview only. */
+  day?: "tomorrow";
+  date?: string;
+  status?: PreviewStatus;
+  pick6Lines?: number;
+  lines?: number;
+  schedule?: { away: string; home: string; time: string }[];
+  checkedAt?: string;
 }
 
 const PICK6_URL = "https://pick6.draftkings.com/";
+const clock = (iso: string) => new Date(iso).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
 const when = (iso: string) => new Date(iso).toLocaleString(undefined, { weekday: "short", hour: "numeric", minute: "2-digit" });
 const ago = (iso: string) => {
   const m = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60_000));
@@ -31,6 +41,7 @@ const RESULT = { hit: "Hit ✓", miss: "Missed", push: "Push" } as const;
 
 export default function AutoSlipPage() {
   const [sport, setSport] = useState<Sport | null>(null);
+  const [dayView, setDayView] = useState<Day>("today");
   const [today, setToday] = useState<Record<string, number>>({});
   const [data, setData] = useState<Data | null>(null);
   const [failed, setFailed] = useState(false);
@@ -38,7 +49,9 @@ export default function AutoSlipPage() {
 
   // Start on the sport in the link (alerts open ?sport=NFL), else the first one with a slip today.
   useEffect(() => {
-    const asked = new URLSearchParams(window.location.search).get("sport")?.toUpperCase() as Sport | undefined;
+    const params = new URLSearchParams(window.location.search);
+    const asked = params.get("sport")?.toUpperCase() as Sport | undefined;
+    if (params.get("day") === "tomorrow") setDayView("tomorrow");
     fetch("/api/auto")
       .then((r) => r.json() as Promise<{ sports: { sport: Sport; picks: number }[] }>)
       .then((d) => {
@@ -54,13 +67,13 @@ export default function AutoSlipPage() {
     setData(null);
     setFailed(false);
     const load = () =>
-      fetch(`/api/auto?sport=${sport}`)
+      fetch(`/api/auto?sport=${sport}${dayView === "tomorrow" ? "&day=tomorrow" : ""}`)
         .then((r) => (r.ok ? (r.json() as Promise<Data>) : Promise.reject(r.status)))
         .then((d) => {
           if (!live) return;
           setData(d);
           setFailed(false);
-          setToday((t) => ({ ...t, [sport]: d.slip?.legs.length ?? 0 }));
+          if (dayView === "today") setToday((t) => ({ ...t, [sport]: d.slip?.legs.length ?? 0 }));
         })
         .catch(() => live && setFailed(true));
     load();
@@ -70,16 +83,36 @@ export default function AutoSlipPage() {
       live = false;
       clearInterval(t);
     };
-  }, [sport]);
+  }, [sport, dayView]);
+
+  // Keep the day in the link, so a shared or saved link opens on the same view.
+  const pickDay = (d: Day) => {
+    setDayView(d);
+    try {
+      const u = new URL(window.location.href);
+      if (d === "tomorrow") u.searchParams.set("day", "tomorrow");
+      else u.searchParams.delete("day");
+      window.history.replaceState(null, "", u);
+    } catch {}
+  };
 
   const tabs = (
-    <div className="seg autotabs" role="group" aria-label="Sport">
-      {SPORTS.map((x) => (
-        <button key={x} className={sport === x ? "on" : ""} aria-pressed={sport === x} onClick={() => setSport(x)}>
-          {x}
-          {today[x] ? <span className="segcount">{today[x]}</span> : null}
-        </button>
-      ))}
+    <div className="autobar">
+      <div className="seg autotabs" role="group" aria-label="Sport">
+        {SPORTS.map((x) => (
+          <button key={x} className={sport === x ? "on" : ""} aria-pressed={sport === x} onClick={() => setSport(x)}>
+            {x}
+            {dayView === "today" && today[x] ? <span className="segcount">{today[x]}</span> : null}
+          </button>
+        ))}
+      </div>
+      <div className="seg autodays" role="group" aria-label="Day">
+        {(["today", "tomorrow"] as Day[]).map((d) => (
+          <button key={d} className={dayView === d ? "on" : ""} aria-pressed={dayView === d} onClick={() => pickDay(d)}>
+            {d === "today" ? "Today" : "Tomorrow"}
+          </button>
+        ))}
+      </div>
     </div>
   );
 
@@ -87,7 +120,7 @@ export default function AutoSlipPage() {
     return (
       <div className="auto">
         {tabs}
-        <p className="muted">{failed ? "Couldn't load this slip. Reload to try again." : `Scanning today's ${sport ?? ""} lines…`}</p>
+        <p className="muted">{failed ? "Couldn't load this slip. Reload to try again." : `Scanning ${dayView === "tomorrow" ? "tomorrow" : "today"}'s ${sport ?? ""} lines…`}</p>
       </div>
     );
   const s = data.slip;
@@ -103,9 +136,15 @@ export default function AutoSlipPage() {
     } catch {}
   };
 
+  const ahead = data.day === "tomorrow";
+  const books = s ? s.legs.filter((l) => l.bookLine).length : 0;
+
   return (
     <div className="auto">
       {tabs}
+      {ahead ? (
+        <Preview data={data} books={books} />
+      ) : (
       <section className="autohero">
         <span className="autolabel">Today&apos;s {data.sport} auto slip</span>
         {s ? (
@@ -128,6 +167,7 @@ export default function AutoSlipPage() {
           </>
         )}
       </section>
+      )}
 
       {s && (
         <>
@@ -171,7 +211,7 @@ export default function AutoSlipPage() {
             entries.
           </p>
 
-          {s.changes.length > 0 && (
+          {!ahead && s.changes.length > 0 && (
             <section className="autochanges">
               <h2>What changed today</h2>
               <ul>
@@ -186,13 +226,13 @@ export default function AutoSlipPage() {
 
       {(data.perGame?.length ?? 0) > 0 && (
         <section className="autopergame">
-          <h2>Best pick in every game</h2>
+          <h2>Best pick in every {ahead ? "game tomorrow" : "game"}</h2>
           <p className="fine">
             The model&apos;s strongest More in each game still to start. A slip holds 8 at most, so build your own from these if you like.
           </p>
           <div className="autolegs">
             {data.perGame!.map((l) => (
-              <Leg key={`${l.player}|${l.stat}`} l={l} onSlip={s?.legs.some((x) => x.player === l.player && x.stat === l.stat)} />
+              <Leg key={`${l.player}|${l.stat}`} l={l} onSlip={s?.legs.some((x) => x.player === l.player && x.stat === l.stat)} ahead={ahead} />
             ))}
           </div>
         </section>
@@ -252,7 +292,74 @@ export default function AutoSlipPage() {
   );
 }
 
-function Leg({ l, onSlip }: { l: AutoLeg; onSlip?: boolean }) {
+/** Tomorrow's header: what the preview is, and plainly where the lines stand when there's no slip yet. */
+function Preview({ data, books }: { data: Data; books: number }) {
+  const s = data.slip;
+  const sp = data.sport;
+  const date = data.date ? day(data.date) : "tomorrow";
+  const games = data.schedule ?? [];
+  const status = data.status ?? (s ? "ready" : "not-posted");
+  const empty: Record<Exclude<PreviewStatus, "ready">, { h: string; p: string }> = {
+    "no-games": { h: `No ${sp} games tomorrow`, p: `There's nothing on the ${sp} schedule for ${date}. Check back on the Today tab.` },
+    "not-posted": {
+      h: `Tomorrow's ${sp} lines aren't posted yet`,
+      p: `Pick 6 usually posts its lines on game day, and the sportsbooks often a few hours before. LayLock checks again every half hour and builds a preview as soon as lines show up. The full slip is built on the Today tab once Pick 6's lines are up.`,
+    },
+    saving: {
+      h: `Tomorrow's ${sp} lines aren't loaded yet`,
+      p: `LayLock is saving its odds lookups for today's slips this month, so tomorrow's lines load on game day instead. The full slip shows up on the Today tab then.`,
+    },
+    thin: {
+      h: `No ${sp} preview yet`,
+      p: `Some of tomorrow's lines are up (${data.lines ?? 0} so far), but not enough that LayLock likes to fill a slip. More usually post overnight and the morning of the games.`,
+    },
+  };
+  return (
+    <section className="autohero">
+      <span className="autolabel">
+        Tomorrow&apos;s {sp} slip · {date} · Preview
+      </span>
+      {s ? (
+        <>
+          <h1>
+            {s.legs.length}-pick Power Play · pays {s.multiplier}x
+          </h1>
+          <p className="muted">
+            An early look, built from the lines posted so far. Picks can change: LayLock builds the real slip on game day once Pick 6&apos;s lines are up, and
+            swaps anyone hurt or out. Checked {ago(data.checkedAt ?? s.updatedAt)}.
+          </p>
+          {books > 0 && (
+            <p className="autonote">
+              {books === s.legs.length
+                ? "Pick 6 hasn't posted tomorrow's lines yet, so these use the sportsbooks' line for now."
+                : `${books} of these ${s.legs.length} use the sportsbooks' line for now, because Pick 6 hasn't posted its own yet.`}{" "}
+              That&apos;s usually close to where Pick 6 opens, but check the line in Pick 6 before you enter.
+            </p>
+          )}
+        </>
+      ) : (
+        <>
+          <h1>{empty[status === "ready" ? "not-posted" : status].h}</h1>
+          <p className="muted">{empty[status === "ready" ? "not-posted" : status].p}</p>
+          {games.length > 0 && (
+            <ul className="autosched" aria-label={`Tomorrow's ${sp} games`}>
+              {games.map((g) => (
+                <li key={`${g.away}@${g.home}${g.time}`}>
+                  <span>
+                    {g.away} @ {g.home}
+                  </span>
+                  <small>{clock(g.time)}</small>
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
+      )}
+    </section>
+  );
+}
+
+function Leg({ l, onSlip, ahead }: { l: AutoLeg; onSlip?: boolean; ahead?: boolean }) {
   const live = !l.result && Date.parse(l.gameTime) < Date.now();
   return (
     <div className={`autoleg ${l.result ?? ""}`}>
@@ -265,7 +372,8 @@ function Leg({ l, onSlip }: { l: AutoLeg; onSlip?: boolean }) {
           {l.sport} · {l.team} vs {l.opponent} · {when(l.gameTime)}
         </small>
         {l.reasons[0] && <small className="autowhy">{l.reasons[0]}</small>}
-        {onSlip && <small className="autowhy">On today&apos;s slip</small>}
+        {l.bookLine && <small className="autobook">Sportsbook line · Pick 6 hasn&apos;t posted yet</small>}
+        {onSlip && <small className="autowhy">On {ahead ? "tomorrow" : "today"}&apos;s slip</small>}
       </div>
       <div className="autolegside">
         {l.result ? <span className={`potdresult ${l.result}`}>{RESULT[l.result]}</span> : live ? <span className="potdresult">Playing</span> : <strong>{pct(l.prob)}</strong>}
