@@ -123,6 +123,8 @@ interface ScanOpts {
   /** Seconds before a fetch without Pick 6's lines is tried again. */
   linesRetry?: number;
   linesTtl?: number;
+  /** Cache key suffix for lines fetched with a narrower market list (lib/odds.ts). */
+  tag?: string;
 }
 const ALL: ScanOpts = { sports: SPORTS, maxGames: MAX_GAMES, maxProps: MAX_PROPS, spend: false };
 
@@ -150,7 +152,7 @@ async function score(date: string, now: number, opts: ScanOpts = ALL, report?: S
   const linesFor = (x: (typeof games)[number], spend: boolean) => {
     const home = x.g.teams.find((t) => t.home) ?? x.g.teams[0];
     const away = x.g.teams.find((t) => !t.home) ?? x.g.teams[1];
-    return fetchGameLines(x.sport, teamName(home), teamName(away), x.g.date, { spend, markets: opts.markets, ttl: opts.linesTtl, retry: opts.linesRetry }).catch((): GameLines => ({}));
+    return fetchGameLines(x.sport, teamName(home), teamName(away), x.g.date, { spend, markets: opts.markets, ttl: opts.linesTtl, retry: opts.linesRetry, tag: opts.tag }).catch((): GameLines => ({}));
   };
   const soon = (x: (typeof games)[number]) => !opts.spendWithinMs || Date.parse(x.g.date) - now <= opts.spendWithinMs;
   let lines = await Promise.all(games.map((x) => linesFor(x, opts.spend && soon(x))));
@@ -289,6 +291,48 @@ export async function tomorrowSlate(sport: Sport, now = Date.now()): Promise<Sla
       if (!opts.spend && !rows.length && report.games) report.stopped = "saving credits for today's slips";
       const slate = { date, at: new Date(now).toISOString(), rows: rows.length || !saved ? rows : saved.rows, report };
       if (getProvider().name !== "sample") await kvSet(key, slate, 2 * 86400).catch(() => {});
+      return slate;
+    };
+    sportInflight.set(id, run().finally(() => sportInflight.delete(id)));
+  }
+  return sportInflight.get(id)!;
+}
+
+/** The Odds API market for PRA, the only one the free plan's PRA scan buys. */
+export const PRA_MARKET = "player_points_rebounds_assists";
+/** On the free plan the PRA scan only spends while this many credits are left, so the auto slips never go short. */
+const PRA_KEEP = 150;
+
+/**
+ * Every NBA PRA line for today or tomorrow, scored. On the paid plan PRA comes with every NBA fetch, so this is the
+ * NBA slate the auto slip (or tomorrow's preview) already scanned. On the free plan those fetches carry points only,
+ * so PRA is bought on its own (one credit a game, kept 20 hours) while credits are to spare.
+ */
+export async function praSlate(day: "today" | "tomorrow", now = Date.now()): Promise<Slate> {
+  if (oddsPlan() === "paid" || getProvider().name === "sample") {
+    const slate = day === "tomorrow" ? await tomorrowSlate("NBA", now) : await sportSlate("NBA", now);
+    return { ...slate, rows: slate.rows.filter((r) => r.stat === "PRA") };
+  }
+  const today = espnDate(new Date(now));
+  const date = day === "tomorrow" ? nextDate(today) : today;
+  const key = `slate:pra:${date}`;
+  const saved = await kvGet<Slate>(key).catch(() => null);
+  if (saved && now - Date.parse(saved.at) < (saved.rows.length ? FRESH_S : EMPTY_FRESH_S) * 1000) return saved;
+  const id = `pra:${date}`;
+  if (!sportInflight.has(id)) {
+    const run = async (): Promise<Slate> => {
+      const spend = await hasSpare(PRA_KEEP).catch(() => false);
+      const opts: ScanOpts = { sports: ["NBA"], maxGames: SPORT_GAMES, maxProps: SPORT_PROPS, spend, markets: [PRA_MARKET], tag: "pra", linesTtl: 20 * 3600, linesRetry: 3 * 3600, spendWithinMs: day === "today" ? 14 * 3600_000 : undefined };
+      const report: ScanReport = { games: 0, inWindow: 0, gamesWithLines: 0, lines: 0, pick6Lines: 0, rows: 0 };
+      const rows = (
+        await score(date, now, opts, report).catch((e: unknown) => {
+          report.error = String((e as Error)?.message ?? e).slice(0, 300);
+          return [] as SlateRow[];
+        })
+      ).filter((r) => r.stat === "PRA");
+      if (!spend && !rows.length && report.games) report.stopped = "saving credits for the auto slips";
+      const slate = { date, at: new Date(now).toISOString(), rows: rows.length || !saved ? rows : saved.rows, report };
+      await kvSet(key, slate, 2 * 86400).catch(() => {});
       return slate;
     };
     sportInflight.set(id, run().finally(() => sportInflight.delete(id)));

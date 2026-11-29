@@ -26,6 +26,12 @@ demo board with made-up lines instead.
   To save Odds API credits, only the most-played stats are fetched (NBA points, rebounds, assists,
   threes and PRA, for example), only for games that haven't started, and each game's lines are cached
   for everyone for six hours. Fetching pauses before the monthly credits run out.
+- **Biggest PRA edges** (`lib/praEdges.ts`, `/api/pra`): a fold on the board that ranks every NBA points + rebounds +
+  assists line by how far LayLock's projection sits from it (as a share of the line), More or Less, with the model's
+  chance, the books' chance at that line and a Today/Tomorrow switch ("Best chance" re-sorts by the model's chance).
+  On the paid plan it reads the NBA lines the auto slip already bought. On the free plan those carry points only, so
+  PRA is bought on its own (one credit a game, kept 20 hours) only while 150+ credits are left. Opening the fold is
+  what triggers the scan, so nothing is spent for people who never look.
 - **Paste lines:** one prop per line or text copied from the app (`lib/parseLines.ts`).
 
 ## Pick'em apps (`lib/platforms.ts`)

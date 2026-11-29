@@ -1048,6 +1048,17 @@ body[data-coach="3"] .slipbar {
 .edgetag.soft { background: rgba(122, 107, 255, 0.18); color: #b3a9ff; }
 .edgetag.ripple { background: rgba(255, 194, 75, 0.16); color: var(--warn); }
 .edge.locked { opacity: 0.95; }
+.prahead, .prahead:hover { border: 0; box-shadow: none; border-radius: 0; }
+.prahead { display: flex; justify-content: space-between; align-items: center; gap: 12px; width: 100%; padding: 0; background: transparent; color: inherit; text-align: left; }
+.prahead h2 { margin: 0; font-size: 16px; }
+.prahead small { display: block; margin-top: 2px; font-weight: 400; }
+.prachev { font-size: 20px; color: var(--muted); flex: none; }
+.pracontrols { display: flex; flex-wrap: wrap; gap: 8px; }
+.praedge { justify-content: flex-start; }
+.praedge > div:nth-child(2) { flex: 1; }
+.pragap { flex: none; width: 54px; display: grid; justify-items: center; gap: 0; }
+.pragap b { font-size: 17px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.pragap small { font-size: 11px; color: var(--muted); }
 .alertopt { display: flex; gap: 8px; align-items: flex-start; margin-top: 8px; font-size: 13px; color: var(--muted); cursor: pointer; }
 .alertopt input { margin-top: 2px; accent-color: var(--accent); }
 

@@ -424,6 +424,8 @@ export interface LineOpts {
   ttl?: number;
   /** How long a fetch that came back without Pick 6's lines is kept before trying again (default an hour). */
   retry?: number;
+  /** Cache these lines apart from the game's main fetch (a narrower market list, like the free plan's PRA scan). */
+  tag?: string;
 }
 
 /**
@@ -445,7 +447,7 @@ export async function fetchGameLines(sport: Sport, home: string, away: string, d
   const event = matchEvent(events, home, away, date);
   if (!event) return {};
 
-  const cacheKey = `odds:lines:${event.id}`;
+  const cacheKey = `odds:lines:${event.id}${opts.tag ? `:${opts.tag}` : ""}`;
   const cached = await kvGet<GameLines>(cacheKey).catch(() => null);
   if (cached) return cached;
   if (opts.spend === false) return {};

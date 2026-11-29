@@ -10,6 +10,7 @@ import Angles from "@/components/Angles";
 import Ask from "@/components/Ask";
 import { LockTeaser } from "@/components/DailyLock";
 import Edges from "@/components/Edges";
+import PraEdges from "@/components/PraEdges";
 import PickOfDay from "@/components/PickOfDay";
 import Pulse from "@/components/Pulse";
 import Slip from "@/components/Slip";
@@ -247,6 +248,7 @@ export default function Board() {
         <GamePicker slip={slip} onPick={pickFromGame} onViewSlip={viewSlip} onOpenChange={setGameOpen} />
         <LockTeaser />
         <Edges slip={slip} onPick={pickFromGame} />
+        <PraEdges slip={slip} onPick={pickFromGame} />
         <Angles slip={slip} onPick={pickFromGame} />
         <Ask slip={slip} onPick={pickFromGame} />
 
