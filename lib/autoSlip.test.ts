@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { autoRecord, bestPerGame, buildSlip, settle, slipText, tendSlip, toLeg as toLegFor, type AutoSlip } from "./autoSlip.ts";
+import { autoRecord, bestPerGame, buildSlip, previewStatus, settle, slipText, tendSlip, toLeg as toLegFor, type AutoSlip } from "./autoSlip.ts";
 import type { PropWithProjection } from "./types.ts";
 
 const NOW = Date.parse("2026-11-02T15:00:00Z");
@@ -140,4 +140,24 @@ test("the per-game list has every game's best More, past the slip's 8", () => {
   const rows = Array.from({ length: 9 }, (_, i) => row(`P${i}`, teams[2 * i], teams[2 * i + 1], 0.6 + i / 100));
   assert.equal(bestPerGame([...rows, row("X", "NYK", "BOS", 0.55)], "NBA", NOW).length, 9);
   assert.equal(buildSlip(rows, "NBA", "20261102", NOW)!.legs.length, 8);
+});
+
+test("tomorrow's preview lets a sportsbook line stand in for Pick 6's, and flags it", () => {
+  const books = board.map((r) => ({ ...r, pick6: false }));
+  assert.equal(buildSlip(books, "NBA", "20261103", NOW), null);
+  const s = buildSlip(books, "NBA", "20261103", NOW, { bookLines: true })!;
+  assert.ok(s.legs.length >= 2);
+  assert.ok(s.legs.every((l) => l.bookLine));
+  assert.ok(bestPerGame(books, "NBA", NOW, { bookLines: true }).every((l) => l.bookLine));
+  // Pick 6's own lines aren't flagged.
+  assert.ok(buildSlip(board, "NBA", "20261102", NOW, { bookLines: true })!.legs.every((l) => !l.bookLine));
+});
+
+test("tomorrow's preview says plainly where the lines stand", () => {
+  const s = buildSlip(board, "NBA", "20261103", NOW);
+  assert.equal(previewStatus({ games: 0, stopped: "no games that day" }, 0, null), "no-games");
+  assert.equal(previewStatus({ games: 9 }, 0, null), "not-posted");
+  assert.equal(previewStatus({ games: 9, stopped: "saving credits for today's slips" }, 0, null), "saving");
+  assert.equal(previewStatus({ games: 9 }, 3, null), "thin");
+  assert.equal(previewStatus({ games: 9 }, 30, s), "ready");
 });

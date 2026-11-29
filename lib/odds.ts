@@ -395,6 +395,13 @@ export async function canSpend(cost: number): Promise<boolean> {
   return !left || left.remaining - cost >= CREDIT_RESERVE;
 }
 
+/** Credits to spare beyond `keep` (or no count yet): for extras like tomorrow's preview that mustn't starve today's slips. */
+export async function hasSpare(keep: number): Promise<boolean> {
+  if (await activePause()) return false;
+  const left = await creditsLeft();
+  return !left || left.remaining >= keep;
+}
+
 /**
  * Which Odds API plan to budget for. "free" (the default, 500 credits a month): the auto slips read NBA points and
  * NFL receiving, passing and rushing yards, once per game on game day, and nothing else spends. "paid" (ODDS_PLAN=paid): every market, refreshed

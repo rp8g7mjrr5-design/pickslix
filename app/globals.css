@@ -1577,3 +1577,13 @@ button.ghost { border-color: var(--line-2); background: rgba(255, 255, 255, 0.02
 }
 .autotabs { overflow-x: auto; scrollbar-width: none; }
 .autotabs button { flex: 1; min-width: 56px; }
+
+/* Home: sport tabs beside the Today / Tomorrow switch, and tomorrow's preview notes. */
+.autobar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.autobar .autotabs { flex: 1 1 160px; }
+.autodays button { min-width: 84px; }
+.autonote { margin: 10px 0 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; font-size: 13px; color: var(--muted); }
+.autolegmain small.autobook { color: var(--warn); font-weight: 600; }
+.autosched { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 6px; }
+.autosched li { display: flex; justify-content: space-between; gap: 12px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; font-weight: 600; }
+.autosched small { color: var(--muted); font-weight: 500; }
