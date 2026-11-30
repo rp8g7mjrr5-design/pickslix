@@ -70,6 +70,16 @@ The board, game picker and slip follow the app picked under "Playing on" (saved 
 - **Parlay / SGP pricer:** tap any price to add it. Shows the fair chance and odds, what the prices parlay to, and EV
   at the book's quoted price. Same-game props use the correlation model; game lines are treated as unrelated.
 
+- **Hedge finder** (`lib/hedge.ts`, `/hedge`, NFL and college football): for two people taking opposite moneylines on
+  one game and splitting the pot. Each game shows the best price per side across the books (every book's price on
+  tap), what covering both sides returns at those prices, and flags an arb when the two best prices, at different
+  books, add up to under 100% implied. Covering both sides anywhere else costs the books' margin, and the page says
+  so. The split calculator sizes each person's stake so the pot is the same whoever wins, splits it by share, and
+  says who sends whom what beforehand; a second calculator hedges a bet already placed. LayLock's chance per side is
+  the team model above with recent form shown and the injury report priced in for NFL (regulars only, from nflverse
+  snap shares: a starting QB out is about 5.5 points). The surest moneylines are listed for parlay legs with what
+  the parlay really lands at. Uses the same cached odds call as `/books`, so no new credits.
+
 - **Bet tracking** (`lib/bets.ts`, `lib/betGrade.ts`, `components/Bets.tsx`): save a straight bet or parlay from the
   pricer with your stake, the price you got and the book. Bets live on the Tracker under "Sportsbook bets", synced
   like slips (`/api/bets`), and settle themselves: game lines from ESPN's final scores, props from the box score. A

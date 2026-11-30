@@ -23,6 +23,16 @@ const GAMES: Partial<Record<Sport, SampleGame[]>> = {
   NFL: [
     { away: "Buffalo Bills", home: "Kansas City Chiefs", pHome: 0.57, spread: -2.5, total: 48.5, hoursOut: 50 },
     { away: "Dallas Cowboys", home: "Philadelphia Eagles", pHome: 0.72, spread: -6.5, total: 45.5, hoursOut: 53 },
+    { away: "Detroit Lions", home: "Green Bay Packers", pHome: 0.51, spread: -1, total: 47.5, hoursOut: 56 },
+    { away: "Cincinnati Bengals", home: "Baltimore Ravens", pHome: 0.66, spread: -3.5, total: 50.5, hoursOut: 54 },
+    { away: "San Francisco 49ers", home: "Los Angeles Rams", pHome: 0.46, spread: 1, total: 45.5, hoursOut: 57 },
+    { away: "Houston Texans", home: "Jacksonville Jaguars", pHome: 0.29, spread: 7, total: 43.5, hoursOut: 51 },
+  ],
+  CFB: [
+    { away: "Ohio State Buckeyes", home: "Michigan Wolverines", pHome: 0.36, spread: 4.5, total: 44.5, hoursOut: 30 },
+    { away: "Georgia Bulldogs", home: "Alabama Crimson Tide", pHome: 0.52, spread: -1, total: 51.5, hoursOut: 33 },
+    { away: "Oregon Ducks", home: "Washington Huskies", pHome: 0.24, spread: 9.5, total: 55.5, hoursOut: 29 },
+    { away: "Texas Longhorns", home: "Texas A&M Aggies", pHome: 0.44, spread: 2, total: 48.5, hoursOut: 31 },
   ],
   NHL: [
     { away: "Colorado Avalanche", home: "Edmonton Oilers", pHome: 0.55, spread: -1.5, total: 6.5, hoursOut: 8 },
@@ -45,7 +55,9 @@ export function sampleOddsJson(sport: Sport, now = Date.now()): any[] {
     away_team: g.away,
     bookmakers: PRICED_BOOKS.map((book, bi) => {
       // Most books sit within a cent or two of each other; one per game hangs a stale number.
-      const stale = (gi + 2) % PRICED_BOOKS.length === bi;
+      // Football demos keep it to every fourth game, so the hedge finder shows arbs as the rare thing they are.
+      const football = sport === "NFL" || sport === "CFB";
+      const stale = (gi + 2) % PRICED_BOOKS.length === bi && (!football || gi % 4 === 0);
       const tilt = stale ? 0.03 * (gi % 2 ? 1 : -1) : ((bi * 3 + gi) % 5) / 250 - 0.008;
       const [home, away] = pair(g.pHome, tilt);
       const [hs, as] = pair(0.5, tilt / 2);
@@ -78,8 +90,9 @@ export function sampleRatings(sport: Sport): Ratings | null {
     const nick = (n: string) => n.split(" ").slice(-1)[0];
     // Totals land near the market's, off by the lean.
     const base = g.total ? (g.total - 2 * mu) / 2 : 0;
-    teams[`H${i}`] = { name: nick(g.home), att: base + gap / 4 + lean / 2, def: gap / 4, n: 20 };
-    teams[`A${i}`] = { name: nick(g.away), att: base - gap / 4 + lean / 2, def: -gap / 4, n: 20 };
+    const forms = ["WWLWW", "LWLLW", "WLWWL", "LLWLW", "WWWLW"];
+    teams[`H${i}`] = { name: nick(g.home), att: base + gap / 4 + lean / 2, def: gap / 4, n: 20, form: forms[i % 5], formMargin: Math.round(gap * 10) / 10 };
+    teams[`A${i}`] = { name: nick(g.away), att: base - gap / 4 + lean / 2, def: -gap / 4, n: 20, form: forms[(i + 2) % 5], formMargin: Math.round(-gap * 10) / 10 };
   });
   return { sport, updatedAt: new Date().toISOString(), mu, hfa: m.hfa, teams };
 }

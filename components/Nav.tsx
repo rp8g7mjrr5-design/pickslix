@@ -94,6 +94,7 @@ export default function Nav({ bottom = false }: { bottom?: boolean }) {
   // LayLock is the auto slip now; the other pages (board, tracker, books, lock, crews, leaders) are hidden, not deleted.
   const items: Item[] = [
     { href: "/", label: "Today", icon: icons.board, exact: true, primary: true },
+    { href: "/hedge", label: "Hedge", icon: icons.books, primary: true },
     ...(account.admin ? [{ href: "/admin", label: "Admin", icon: icons.admin }] : []),
   ];
   const shown = bottom ? items.filter((l) => l.primary) : items;

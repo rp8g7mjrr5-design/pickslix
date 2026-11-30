@@ -1587,3 +1587,44 @@ button.ghost { border-color: var(--line-2); background: rgba(255, 255, 255, 0.02
 .autosched { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 6px; }
 .autosched li { display: flex; justify-content: space-between; gap: 12px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; font-weight: 600; }
 .autosched small { color: var(--muted); font-weight: 500; }
+
+/* Hedge finder */
+.hedgetruth { padding: 12px 14px; border-radius: var(--radius); background: #2a2410; border: 1px solid #5a4a14; }
+.hedgetruth strong { color: var(--warn); }
+.hedgetruth p { margin: 4px 0 0; font-size: 13px; }
+.hedgebar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.hedgetoggle { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
+.hedgegame.arb { border-top-color: rgba(43, 245, 155, 0.6); }
+.hedgegame.on .hedgesides { outline: 1px solid var(--line); outline-offset: 4px; border-radius: 12px; }
+.edgetag.hedgecost { background: rgba(255, 93, 115, 0.12); color: var(--under); }
+.hedgesides { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.hedgeside { display: grid; gap: 3px; padding: 9px 10px; border-radius: 10px; background: var(--panel-2); border: 1px solid var(--line); min-width: 0; }
+.hedgeside.hedgevalue { border-color: rgba(43, 245, 155, 0.55); }
+.hedgesidetop { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; }
+.hedgesidetop strong { flex: 1; font-size: 14px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hedgeprice { flex: none; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; text-align: right; }
+.hedgeprice small { display: block; font-weight: 500; font-size: 11px; }
+.hedgebarline { height: 5px; border-radius: 99px; background: var(--panel-3); overflow: hidden; }
+.hedgebarline i { display: block; height: 100%; background: var(--muted); border-radius: 99px; }
+.hedgebarline i.fav { background: var(--accent); }
+.hedgeside small { font-size: 11.5px; }
+.hedgeform b { margin-right: 1px; }
+.hedgeinj { color: var(--warn) !important; }
+.hedgenews { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.hedgeactions { display: flex; gap: 8px; flex-wrap: wrap; }
+.hedgebooks { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+.hedgebooks th, .hedgebooks td { text-align: left; padding: 5px 6px; border-top: 1px solid var(--line); }
+.hedgebooks th { color: var(--muted); font-weight: 600; font-size: 12px; }
+.hedgesplit { border-color: rgba(122, 107, 255, 0.45); scroll-margin-top: 80px; }
+.hedgeplan { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.hedgeplan > div { display: grid; gap: 2px; padding: 10px; border-radius: 10px; background: var(--panel-2); border: 1px solid var(--line); }
+.hedgeplan strong { font-size: 22px; font-variant-numeric: tabular-nums; }
+.hedgeswap { justify-self: start; }
+.hedgeone select { width: 100%; }
+.hedgepick { cursor: pointer; }
+.hedgepick input { flex: none; width: 18px; height: 18px; accent-color: var(--accent); }
+@media (max-width: 560px) {
+  .hedgesides, .hedgeplan { grid-template-columns: 1fr; }
+  .hedgeone .inputs { flex-wrap: wrap; }
+  .hedgeone .inputs label { min-width: 40%; }
+}
