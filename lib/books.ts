@@ -38,6 +38,8 @@ export interface MarketView {
   /** Books that priced every side at the consensus point. */
   books: number;
   sharp: boolean;
+  /** Moneylines only: every book's price for each side, in the order of `sides`, for line shopping and arbs. */
+  quotes?: { book: string; prices: number[] }[];
 }
 
 export interface GameBoard {
@@ -121,7 +123,14 @@ export function priceMarket(key: MarketKey, outcomes: Outcome[], home: string): 
   });
   // Home side last, the way scoreboards print away @ home; totals over first.
   sides.sort((a, b) => (key === "totals" ? (a.name.toLowerCase() === "over" ? -1 : 1) : (a.name === home ? 1 : 0) - (b.name === home ? 1 : 0)));
-  return { key, sides, books, sharp };
+  const quotes =
+    key === "h2h"
+      ? [...byBook].flatMap(([book, os]) => {
+          const prices = sides.map((s) => os.find((o) => o.name === s.name)?.price);
+          return prices.every((x) => x !== undefined) ? [{ book: BOOK_NAMES[book] ?? book, prices: prices as number[] }] : [];
+        })
+      : undefined;
+  return { key, sides, books, sharp, ...(quotes ? { quotes } : {}) };
 }
 
 /** The odds response for a sport (h2h, spreads, totals) as one board per game. */

@@ -25,6 +25,8 @@ export interface NflPlayer {
   tgtSeason?: number;
   carryRecent?: number;
   carrySeason?: number;
+  /** The last week this player had a stat line, so an injured starter's old snap share isn't mistaken for a current one. */
+  lastWeek?: number;
 }
 
 export interface NflDefense {
@@ -130,6 +132,7 @@ export function buildNflContext(weekRows: Record<string, string>[], snapRows: Re
       team: p.team,
       pos: p.pos,
       games: weeks.length,
+      lastWeek: weeks[0]?.week,
       snapRecent: round(avg(sn.slice(0, RECENT).map((s) => s.pct))),
       snapSeason: round(avg(sn.map((s) => s.pct))),
       tgtRecent: round(avg(tg.slice(0, RECENT))),

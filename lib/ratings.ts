@@ -13,6 +13,9 @@ export interface TeamRating {
   def: number;
   /** Weighted games behind the numbers. */
   n: number;
+  /** Recent form: the last five results, newest first ("WWLWL"), and the average margin over them. */
+  form?: string;
+  formMargin?: number;
 }
 
 export interface Ratings {
@@ -84,7 +87,24 @@ export function fitRatings(sport: Sport, results: Result[], now = Date.now()): R
       t.def = (defNum[abbr] ?? 0) / ((den[abbr] ?? 0) + m.prior);
     }
   }
+  // Recent form for display: the last five results each team played.
+  const recent = [...results].sort((a, b) => b.date.localeCompare(a.date));
+  for (const [abbr, t] of Object.entries(teams)) {
+    const mine = recent
+      .filter((r) => r.home.abbr === abbr || r.away.abbr === abbr)
+      .slice(0, 5)
+      .map((r) => (r.home.abbr === abbr ? r.home.score - r.away.score : r.away.score - r.home.score));
+    if (!mine.length) continue;
+    t.form = mine.map((d) => (d > 0 ? "W" : d < 0 ? "L" : "T")).join("");
+    t.formMargin = Math.round((mine.reduce((a, b) => a + b, 0) / mine.length) * 10) / 10;
+  }
   return { sport, updatedAt: new Date(now).toISOString(), mu, hfa: m.hfa, teams };
+}
+
+/** The key (ESPN abbreviation) of the rated team an odds feed's full name refers to. */
+export function teamKey(r: Ratings, oddsName: string): string | undefined {
+  const hits = Object.entries(r.teams).filter(([, t]) => sameTeam(oddsName, t.name));
+  return hits.sort((a, b) => b[1].name.length - a[1].name.length)[0]?.[0];
 }
 
 /** The rated team an odds feed's full name ("Boston Celtics") refers to. */
